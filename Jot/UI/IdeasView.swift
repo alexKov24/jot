@@ -232,6 +232,18 @@ private struct IdeaCard: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(2)
             }
+            ForEach(idea.timers ?? []) { timer in
+                HStack(spacing: 6) {
+                    Label(timer.label, systemImage: "timer")
+                    Spacer()
+                    Text(timerInterval: timer.countdown, countsDown: true)
+                        .font(.title3.monospacedDigit().weight(.semibold))
+                        .multilineTextAlignment(.trailing)
+                    HeaderButton(symbol: "xmark.circle.fill") { store.removeTimer(timer.id) }
+                        .help("Cancel timer")
+                }
+                .foregroundStyle(Color.amber)
+            }
             ForEach(idea.items) { item in
                 Toggle(isOn: Binding(get: { item.done }, set: { _ in store.toggle(item.id) })) {
                     Text(highlight(item.text, query))
@@ -274,6 +286,8 @@ private struct IdeaCard: View {
             ProgressView().controlSize(.small)
         case .failed:
             Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+        case .ready where idea.items.isEmpty:
+            EmptyView()
         case .ready:
             Text("\(idea.items.count - idea.openItems.count)/\(idea.items.count)")
                 .font(.caption.monospacedDigit())

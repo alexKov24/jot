@@ -65,10 +65,29 @@ enum Provider: String, CaseIterable, Identifiable, Codable, Sendable {
 }
 
 struct Expansion: Codable, Sendable {
+    struct Timer: Codable, Sendable {
+        enum Unit: String, Codable, CaseIterable, Sendable { case seconds, minutes, hours }
+
+        var label: String
+        /// As the note says it, so small models don't have to convert to seconds.
+        var amount: Int
+        var unit: Unit
+
+        var seconds: Int {
+            switch unit {
+            case .seconds: amount
+            case .minutes: amount * 60
+            case .hours: amount * 3600
+            }
+        }
+    }
+
     var title: String
     var items: [String]
     /// Local "yyyy-MM-dd HH:mm", or empty when the note names no time.
     var remindAt: String
+    /// Countdowns to start. Optional because Gemini gets no enforced schema.
+    var timers: [Timer]?
 }
 
 /// Everything one AI call needs, captured on the main actor.
@@ -110,7 +129,7 @@ enum AI {
         using the tools, versions and comparisons it mentions. No fluff, no numbering.
         """
 
-    /// The user's style, then the fixed reminder format that `remindDate` parses.
+    /// The user's style, then the fixed rules for reminders and timers.
     static func instructions(style: String) -> String {
         let style = style.trimmingCharacters(in: .whitespacesAndNewlines)
         let now = Date.now.formatted(.dateTime.weekday(.wide).year().month().day().hour().minute())
@@ -125,6 +144,12 @@ enum AI {
         If the note gives a time frame (for example "tomorrow", "on friday", "at 16:00", "remind me at 9"), \
         set remindAt to that local time as "yyyy-MM-dd HH:mm", or as "yyyy-MM-dd" when it names a day but no time \
         (a time already past today means tomorrow). Otherwise set remindAt to "".
+        If the note asks for a timer, or gives a duration under an hour (for example "tea 4 min", \
+        "in 90 seconds", "check the oven in 20 min"), add a timer with a 1 to 4 word label, the amount and the unit (seconds, minutes or hours), \
+        and leave remindAt "" unless the note also names a clock time or day. Several durations mean several timers, \
+        each counted from now ("at 20 and 40 min" is a 20 minute timer and a 40 minute timer). Durations of an hour or more without the word "timer" (for example "in 2 hours") \
+        are reminders: set remindAt. How long a task takes (for example "30 min workout plan") is not a timer. \
+        Otherwise timers is [].
         It is now \(now). The next 7 days are: \(week).
         """
     }
@@ -140,6 +165,13 @@ enum AI {
         return nil
     }
 
+    /// Timers count from `start`; lengths outside 1 second to 24 hours are dropped.
+    static func timers(_ result: Expansion, from start: Date) -> [JotTimer] {
+        (result.timers ?? []).filter { (1...86400).contains($0.seconds) }.map {
+            JotTimer(label: $0.label, seconds: $0.seconds, endsAt: start.addingTimeInterval(Double($0.seconds)))
+        }
+    }
+
     static func schema() -> [String: Any] {
         [
             "type": "object",
@@ -147,8 +179,17 @@ enum AI {
                 "title": ["type": "string"],
                 "items": ["type": "array", "items": ["type": "string"]],
                 "remindAt": ["type": "string"],
+                "timers": [
+                    "type": "array",
+                    "items": [
+                        "type": "object",
+                        "properties": ["label": ["type": "string"], "amount": ["type": "integer"], "unit": ["type": "string", "enum": Expansion.Timer.Unit.allCases.map(\.rawValue)]],
+                        "required": ["label", "amount", "unit"],
+                        "additionalProperties": false,
+                    ],
+                ],
             ],
-            "required": ["title", "items", "remindAt"],
+            "required": ["title", "items", "remindAt", "timers"],
             "additionalProperties": false,
         ]
     }
@@ -166,9 +207,11 @@ enum AI {
 
     static func expand(_ note: String, with r: AIRequest) async throws -> Expansion {
         let result: Expansion
-        let prompt = instructions(style: r.style)
+        let base = instructions(style: r.style)
+        // Apple's model would skip steps for other notes too, so `AppleModel` handles this itself.
+        let prompt = base + "\nIf the note is nothing but a timer, items is []."
         switch r.provider {
-        case .apple: result = try await AppleModel.expand(note, prompt: prompt)
+        case .apple: result = try await AppleModel.expand(note, prompt: base)
         case .claude: result = try await ClaudeCLI.expand(note, model: r.model, prompt: prompt)
         case .codex: result = try await CodexCLI.expand(note, model: r.model, prompt: prompt)
         case .gemini: result = try await GeminiCLI.expand(note, model: r.model, prompt: prompt)
@@ -176,7 +219,7 @@ enum AI {
             guard !r.model.isEmpty else { throw AIError.noModel }
             result = try await OllamaClient(url: r.ollamaURL).expand(note, model: r.model, prompt: prompt)
         }
-        guard !result.items.isEmpty else { throw AIError.empty }
+        guard !result.items.isEmpty || !(result.timers ?? []).isEmpty else { throw AIError.empty }
         return result
     }
 

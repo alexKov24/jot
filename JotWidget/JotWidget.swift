@@ -69,7 +69,7 @@ struct IdeasWidgetView: View {
     private var rows: [(idea: Idea, items: [ChecklistItem])] {
         var left = rowBudget
         var result: [(Idea, [ChecklistItem])] = []
-        for idea in entry.ideas where !idea.openItems.isEmpty || idea.status != .ready {
+        for idea in entry.ideas where !idea.openItems.isEmpty || idea.status != .ready || idea.timers?.isEmpty == false {
             guard left >= 2 || (left >= 1 && idea.openItems.isEmpty) else { break }
             let items = Array(idea.openItems.prefix(left - 1))
             result.append((idea, items))
@@ -88,10 +88,18 @@ struct IdeasWidgetView: View {
         } else {
             VStack(alignment: .leading, spacing: 4) {
                 ForEach(rows, id: \.idea.id) { row in
-                    Text(row.idea.title)
-                        .font(.subheadline.bold())
-                        .lineLimit(1)
-                        .padding(.top, row.idea.id == rows.first?.idea.id ? 0 : 4)
+                    HStack {
+                        Text(row.idea.title).lineLimit(1)
+                        if let timer = row.idea.timers?.min(by: { $0.endsAt < $1.endsAt }) {
+                            Spacer()
+                            Text(timerInterval: timer.countdown, countsDown: true)
+                                .monospacedDigit()
+                                .multilineTextAlignment(.trailing)
+                                .foregroundStyle(Color.amber)
+                        }
+                    }
+                    .font(.subheadline.bold())
+                    .padding(.top, row.idea.id == rows.first?.idea.id ? 0 : 4)
                     ForEach(row.items) { item in
                         Button(intent: ToggleItem(item.id)) {
                             Label {

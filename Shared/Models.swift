@@ -6,6 +6,22 @@ struct ChecklistItem: Codable, Identifiable, Hashable, Sendable {
     var done = false
 }
 
+/// A countdown the model started for a jot. It's removed once stopped or cancelled.
+struct JotTimer: Codable, Identifiable, Hashable, Sendable {
+    var id = UUID()
+    var label: String
+    var seconds: Int
+    var endsAt: Date
+
+    /// "4 min", "1 min, 30 sec"
+    var length: String {
+        Duration.seconds(seconds).formatted(.units(allowed: [.hours, .minutes, .seconds], width: .abbreviated))
+    }
+
+    /// Counts down to 0:00 and stays there.
+    var countdown: ClosedRange<Date> { endsAt.addingTimeInterval(-Double(seconds))...endsAt }
+}
+
 struct Idea: Codable, Identifiable, Hashable, Sendable {
     enum Status: String, Codable, Sendable { case expanding, ready, failed }
 
@@ -21,10 +37,19 @@ struct Idea: Codable, Identifiable, Hashable, Sendable {
     var remindAllDay: Bool?
     /// Apple Reminders calendar item identifier.
     var reminderID: String?
+    /// Running or ringing timers; nil in jots saved before timers existed.
+    var timers: [JotTimer]?
     /// Set when the jot is deleted; it's purged for good 30 days later.
     var deletedAt: Date?
 
     var openItems: [ChecklistItem] { items.filter { !$0.done } }
+
+    /// Nothing left to do: every step is ticked and every timer is over.
+    /// A jot with no steps also waits for its reminder.
+    var isFinished: Bool {
+        guard openItems.isEmpty, (timers ?? []).isEmpty else { return false }
+        return !items.isEmpty || (dueBy ?? .distantPast) <= .now
+    }
 
     /// When the reminder time has passed: the end of the day for all-day reminders.
     var dueBy: Date? {

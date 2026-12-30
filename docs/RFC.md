@@ -34,7 +34,7 @@
 - Widget ticks: written to an App Group inbox + Darwin notification; app applies them to `jot.json`.
 
 ## AI contract
-- Input: raw note. Output JSON `{ title, items[] }`, 3–8 concrete steps.
+- Input: raw note. Output JSON `{ title, items[], remindAt, timers[{ label, seconds }] }`, 3–8 concrete steps.
 - Claude Code: `claude -p --output-format json --json-schema … --tools "" --effort low`, read `structured_output`.
 - Codex: `codex exec --ephemeral -s read-only --output-schema <file>`, final message on stdout.
 - Gemini CLI: `gemini -p … --output-format json`, JSON asked for in the prompt.

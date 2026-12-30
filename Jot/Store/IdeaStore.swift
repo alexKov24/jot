@@ -30,8 +30,9 @@ final class IdeaStore {
         applyWidgetToggles()
         Notifier.shared.start()
         ideas.forEach(Notifier.shared.schedule)
+        Alarm.shared.update(ideas)
         // Finish anything interrupted by a quit mid-expansion.
-        for idea in ideas where idea.status == .expanding { expand(idea.id) }
+        for idea in ideas where idea.status == .expanding { expand(idea.id, from: idea.createdAt) }
         // Jot can run for weeks; purge expired jots daily, not only on launch.
         Task { [weak self] in
             while true {
@@ -49,20 +50,41 @@ final class IdeaStore {
         let idea = Idea(note: note, title: note)
         all.insert(idea, at: 0)
         save()
-        expand(idea.id)
+        expand(idea.id, from: idea.createdAt)
     }
 
     func retry(_ id: UUID) {
+        cancelTimers(id)
         update(id) { $0.status = .expanding; $0.error = nil }
-        expand(id)
+        expand(id, from: .now)
     }
 
-    /// Ticking the last open step moves the jot to Recently Deleted (its reminder stays).
+    /// Cancels a running timer or stops a ringing one. A jot with nothing left moves to Recently Deleted.
+    func removeTimer(_ timerID: UUID) {
+        guard let id = all.first(where: { $0.timers?.contains { $0.id == timerID } == true })?.id else { return }
+        Notifier.shared.cancel(timerID)
+        update(id) {
+            $0.timers?.removeAll { $0.id == timerID }
+            if $0.isFinished { $0.deletedAt = .now }
+        }
+    }
+
+    /// The alarm panel's Stop button.
+    func stop(_ ring: Alarm.Ring) {
+        if ring.id == ring.ideaID { Alarm.shared.dismiss(ring.id) } else { removeTimer(ring.id) }
+    }
+
+    private func cancelTimers(_ id: UUID) {
+        all.first { $0.id == id }?.timers?.forEach { Notifier.shared.cancel($0.id) }
+        update(id) { $0.timers = nil }
+    }
+
+    /// Ticking the last open step moves the jot to Recently Deleted (its reminder stays), unless a timer still runs.
     func toggle(_ itemID: UUID) {
         for i in all.indices {
             if let j = all[i].items.firstIndex(where: { $0.id == itemID }) {
                 all[i].items[j].done.toggle()
-                if all[i].items[j].done, all[i].openItems.isEmpty {
+                if all[i].items[j].done, all[i].isFinished {
                     all[i].deletedAt = .now
                     Notifier.shared.cancel(all[i].id)
                 }
@@ -86,6 +108,7 @@ final class IdeaStore {
         if reminder, let reminderID = all.first(where: { $0.id == id })?.reminderID {
             do { try Reminders.delete(reminderID) } catch { lastError = error.localizedDescription }
         }
+        cancelTimers(id)
         update(id) { $0.deletedAt = .now }
         Notifier.shared.cancel(id)
     }
@@ -109,7 +132,7 @@ final class IdeaStore {
             try FolderAccess.save(url)
             folder?.stopAccessingSecurityScopedResource()
             folder = FolderAccess.resolve()
-            if FileManager.default.fileExists(atPath: fileURL.path) { load() } else { save() }
+            if FileManager.default.fileExists(atPath: fileURL.path) { load(); Alarm.shared.update(ideas) } else { save() }
         } catch {
             lastError = error.localizedDescription
         }
@@ -123,7 +146,8 @@ final class IdeaStore {
 
     // MARK: AI
 
-    private func expand(_ id: UUID) {
+    /// Timers count from `start`, so the time the model takes doesn't delay them.
+    private func expand(_ id: UUID, from start: Date) {
         guard let note = all.first(where: { $0.id == id })?.note else { return }
         let request = AppSettings.shared.request()
         Task {
@@ -135,6 +159,7 @@ final class IdeaStore {
                     let remind = AI.remindDate(result.remindAt)
                     $0.remindAt = remind?.date
                     $0.remindAllDay = remind?.allDay
+                    $0.timers = AI.timers(result, from: start)
                     $0.status = .ready
                 }
             } catch {
@@ -145,7 +170,7 @@ final class IdeaStore {
                 if let idea = all.first(where: { $0.id == id }) { Notifier.shared.expanded(idea) }
                 return
             }
-            guard let idea = all.first(where: { $0.id == id }) else { return }
+            guard let idea = ideas.first(where: { $0.id == id }) else { return cancelTimers(id) } // Deleted meanwhile.
             Notifier.shared.expanded(idea)
             Notifier.shared.schedule(idea)
             // The checklist is fine even if Reminders fails; show the error with Retry.
@@ -153,6 +178,7 @@ final class IdeaStore {
             do {
                 let reminderID = try await Reminders.save(idea, at: date)
                 update(id) { $0.reminderID = reminderID }
+                Notifier.shared.askForReminderAlerts()
             } catch {
                 update(id) { $0.error = error.localizedDescription }
             }
@@ -195,6 +221,7 @@ final class IdeaStore {
     }
 
     private func save() {
+        Alarm.shared.update(ideas)
         guard !loadFailed else { return }
         do {
             try JSONEncoder.jot.encode(all).write(to: fileURL, options: .atomic)
