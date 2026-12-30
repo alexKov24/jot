@@ -44,7 +44,7 @@ struct ModelSettings: View {
                 Text("Prompt")
             } footer: {
                 HStack {
-                    Text("How the model writes titles and steps. The reply format and reminder times stay fixed.")
+                    Text("How the model writes titles and steps. The reply format, reminders and timers stay fixed.")
                     Spacer()
                     Button("Reset to Default") { settings.prompt = AI.defaultStyle }
                         .disabled(settings.prompt == AI.defaultStyle)

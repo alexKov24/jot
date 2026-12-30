@@ -46,10 +46,14 @@ into a checklist, a reminder or a plan that stays on your Mac.
 - **Sets reminders from plain words.** Give a jot a time frame ("call alex at 16:00", "pay rent friday")
   and Jot adds it to Apple Reminders, which alerts on your Mac and iPhone. A day without a time
   becomes an all-day reminder.
+- **Starts timers.** "tea 4 min" or "check the oven at 20 and 40 min" starts a countdown on the card
+  and the widget, counted from the moment you press ↩. Timers stay in Jot; they don't go to Apple Reminders.
+- **Rings when it's time.** Timers and timed reminders open a panel on top of everything, with sound, until you
+  press Stop. If Jot isn't running, you get a normal notification instead.
 - **Uses the model you already have.** Apple On-Device (no install needed!), Claude Code, Codex,
   Gemini CLI or Ollama, switchable in **Settings › Models**. No API keys.
 - **Lets you edit the prompt.** Tell the model how to write titles and steps in **Settings › Models**;
-  the reply format and reminder times stay fixed, and Reset to Default brings back the original.
+  the reply format and reminders and timers stay fixed, and Reset to Default brings back the original.
 - **Keeps your data in a plain file.** Jots are saved as `jot.json` in a folder you choose.
 - **Stays out of the way.** Menu bar only, no Dock icon, optional launch at login.
 
@@ -61,7 +65,7 @@ into a checklist, a reminder or a plan that stays on your Mac.
 </p>
 
 1. **Capture**: the jot is written to `jot.json` the moment you press ↩.
-2. **Expand**: the model you picked returns a title, the steps and, if the jot has a time frame, a reminder time.
+2. **Expand**: the model you picked returns a title, the steps and, if the jot has a time frame, a reminder time or timers.
 3. **Act**: tick items in the list or the widget; the widget reads a snapshot through an App Group.
 
 Cloud models run through the command-line tools you already use, signed in as you:
@@ -147,7 +151,7 @@ On launch and once a day Jot checks GitHub for a newer release. If there is one,
 Jot/
   App/        App entry, menu bar, hotkeys
   AI/         Providers: headless CLIs, Ollama, Apple
-  Store/      Ideas, settings, folder access, Reminders
+  Store/      Ideas, settings, folder access, Reminders, alarms
   UI/         Capture panel, ideas list, Settings
 JotWidget/    WidgetKit extension + tick intent
 Shared/       Models and App Group bridge (app + widget)

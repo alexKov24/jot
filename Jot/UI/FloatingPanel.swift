@@ -4,10 +4,13 @@ import SwiftUI
 /// Spotlight-style panel: floats over every Space. Borderless ones take keyboard focus without activating the app.
 final class FloatingPanel: NSPanel {
     private let closesOnResign: Bool
+    private let takesKeyboard: Bool
 
-    init(closesOnResign: Bool, titled: Bool, content: some View) {
+    /// Without `takesKeyboard` the panel never becomes key, so typing stays in the app in front.
+    init(closesOnResign: Bool, titled: Bool, takesKeyboard: Bool = true, content: some View) {
         self.closesOnResign = closesOnResign
-        let hosting = NSHostingView(rootView: content)
+        self.takesKeyboard = takesKeyboard
+        let hosting = takesKeyboard ? NSHostingView(rootView: content) : FirstClickHostingView(rootView: content)
         super.init(
             contentRect: NSRect(origin: .zero, size: hosting.fittingSize),
             // Titled panels activate the app, so the traffic lights show in colour.
@@ -40,7 +43,7 @@ final class FloatingPanel: NSPanel {
         contentView = hosting
     }
 
-    override var canBecomeKey: Bool { true }
+    override var canBecomeKey: Bool { takesKeyboard }
 
     override func resignKey() {
         super.resignKey()
@@ -49,6 +52,11 @@ final class FloatingPanel: NSPanel {
 
     /// Esc
     override func cancelOperation(_ sender: Any?) { close() }
+}
+
+/// Buttons react to the first click even though the panel isn't key.
+private final class FirstClickHostingView<Content: View>: NSHostingView<Content> {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
 
 /// Builds a fresh panel on each show, so text fields start empty and focused.

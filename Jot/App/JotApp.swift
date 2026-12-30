@@ -35,9 +35,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private lazy var list = PanelController(closesOnResign: false, autosave: "IdeasPanel") { [unowned self] _ in
         IdeasView().environment(self.store)
     }
+    private let alarm = AlarmPanelController()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         Notifier.shared.onOpen = { [unowned self] in list.show() }
+        Alarm.shared.onChange = { [unowned self] in
+            alarm.show(Alarm.shared.ringing) { ring in self.store.stop(ring) }
+        }
         store.start()
         NSApp.servicesProvider = self
         NSUpdateDynamicServices()
